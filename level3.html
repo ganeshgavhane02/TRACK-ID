@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consistency Tracker Pro</title>
+    <style>
+        :root {
+            --bg-body: #f4f6f9;
+            --text-main: #333;
+            --border-color: #777; /* Standard border color */
+            
+            /* Week Header Colors */
+            --w1: #ffe0b2; 
+            --w2: #f8bbd0; 
+            --w3: #b3e5fc; 
+            --w4: #fff9c4; 
+            --w5: #dcedc8;
+
+            /* Status Colors */
+            --bar-color: #4dd0e1;
+            --habit-line: #0277bd;
+            --sleep-line: #7e57c2;
+            --status-done: #66bb6a;
+            --status-miss: #ef5350;
+            --status-sleep: #5c6bc0;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-body);
+            margin: 0;
+            padding: 20px;
+            color: var(--text-main);
+            user-select: none;
+        }
+
+        /* --- TOP BAR (Dashed & Collapsible) --- */
+        .top-bar-container {
+            max-width: 1600px;
+            margin: 0 auto 15px auto;
+            background: #fff;
+            border: 2px dashed var(--border-color); /* DASHED BORDER */
+            border-radius: 6px;
+            padding: 10px 20px;
+            position: relative;
+        }
+
+        .header-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .menu-btn {
+            font-size: 1.5rem;
+            cursor: pointer;
+            background: none;
+            border: none;
+            padding: 5px;
+        }
+
+        /* Hidden Menu Content */
+        .menu-content {
+            display: none; /* Hidden by default */
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px dashed #ccc;
+        }
+        .menu-content.show { display: block; }
+
+        .controls-wrapper {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+        .btn { padding: 8px 15px; cursor: pointer; border: 1px solid #555; border-radius: 4px; font-weight: bold; }
+        .btn-add { background: #c8e6c9; color: #1b5e20; }
+        .btn-reset { background: #ffcdd2; color: #b71c1c; }
+
+        /* --- DASHBOARD GRAPH --- */
+        .dashboard-box {
+            max-width: 1600px;
+            margin: 0 auto 20px auto;
+            background: #fff;
+            border: 2px solid var(--border-color);
+            border-radius: 6px;
+            padding: 15px;
+            position: relative;
+        }
+
+        .chart-area {
+            height: 250px;
+            width: 100%;
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            position: relative;
+            padding-top: 30px;
+            border-bottom: 1px solid #ccc;
+        }
+
+        .bar-col { flex: 1; margin: 0 1px; height: 100%; display: flex; align-items: flex-end; position: relative; }
+        .bar { width: 100%; background: var(--bar-color); opacity: 0.7; min-height: 2px; border-top: 2px solid #00acc1; transition: height 0.3s; }
+        .bar:hover::after {
+            content: attr(data-tooltip);
+            position: absolute; top: -35px; left: 50%; transform: translateX(-50%);
+            background: #333; color: #fff; padding: 4px 8px; font-size: 11px; border-radius: 4px; white-space: nowrap; z-index: 100;
+        }
+        .svg-overlay { position: absolute; top: 30px; left: 0; width: 100%; height: calc(100% - 30px); pointer-events: none; }
+        polyline { fill: none; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+        #lineHabit { stroke: var(--habit-line); }
+        #lineSleep { stroke: var(--sleep-line); stroke-dasharray: 5; }
+
+        /* --- TABLES --- */
+        .table-wrap {
+            max-width: 1600px;
+            margin: 0 auto 20px auto;
+            overflow-x: auto;
+            background: #fff;
+            border: 2px solid var(--border-color);
+            border-radius: 6px;
+        }
+
+        table { width: 100%; border-collapse: collapse; min-width: 1300px; table-layout: fixed; }
+        
+        /* Columns: Name, Goal, 31 Days, %, Streak, Best */
+        col.c-name { width: 200px; }
+        col.c-goal { width: 45px; }
+        col.c-day { width: 30px; } 
+        col.c-stat { width: 45px; } /* For %, Streak, Best */
+
+        th, td { border: 1px solid var(--border-color); text-align: center; padding: 3px; vertical-align: middle; font-size: 0.85rem; }
+        th:first-child, td:first-child { position: sticky; left: 0; z-index: 20; background: #fff; border-right: 2px solid #555; text-align: left; padding-left: 10px; font-weight: 600; }
+
+        /* Header Colors */
+        .th-habit { background: #fff; }
+        .th-w1 { background: var(--w1); }
+        .th-w2 { background: var(--w2); }
+        .th-w3 { background: var(--w3); }
+        .th-w4 { background: var(--w4); }
+        .th-w5 { background: var(--w5); }
+
+        /* Cells */
+        .cell { height: 20px; width: 20px; margin: 0 auto; border: 1px solid #ccc; border-radius: 3px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 12px; color: white; }
+        .done { background: var(--status-done); border-color: #2e7d32; } .done::after { content: '✔'; }
+        .miss { background: var(--status-miss); border-color: #c62828; } .miss::after { content: '✕'; }
+        
+        /* Sleep Cells */
+        .sleep-cell { height: 18px; width: 100%; cursor: pointer; }
+        .sleep-active { background: var(--status-sleep); }
+
+        /* Logs */
+        .log-section { max-width: 1600px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+        .log-item { border: 1px solid #999; background: #fff; padding: 5px; }
+        .log-txt { width: 95%; height: 30px; resize: none; border: 1px solid #eee; }
+
+    </style>
+</head>
+<body>
+
+<div class="top-bar-container">
+    <div class="header-row">
+        <h2 style="margin:0;">✨ Consistency Tracker</h2>
+        <button class="menu-btn" onclick="toggleMenu()">☰</button>
+    </div>
+
+    <div class="menu-content" id="menuPanel">
+        <div class="controls-wrapper">
+            <div>
+                <label><b>Month:</b> <input type="month" id="monthSelect" style="padding:5px;"></label>
+            </div>
+            <div style="font-size:0.85rem; background:#e3f2fd; padding:5px 10px; border-radius:4px;">
+                Instructions: Left Click = Done ✅ | Right Click = Miss ❌
+            </div>
+            <div>
+                <button class="btn btn-add" onclick="addNewHabit()">+ Add Habit</button>
+                <button class="btn btn-reset" onclick="resetData()">Reset</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="dashboard-box">
+    <div style="position:absolute; top:10px; left:15px; font-weight:bold; font-size:0.9rem;">📊 TRENDS</div>
+    <div class="chart-area">
+        <div id="barContainer" style="display:flex; width:100%; height:100%; align-items:flex-end;"></div>
+        <svg class="svg-overlay" viewBox="0 0 1000 100" preserveAspectRatio="none">
+            <polyline id="lineHabit" points="" />
+            <polyline id="lineSleep" points="" />
+        </svg>
+    </div>
+</div>
+
+<div class="table-wrap">
+    <table id="habitTable">
+        <colgroup>
+            <col class="c-name"><col class="c-goal">
+            <script>for(let i=0; i<31; i++) document.write('<col class="c-day">');</script>
+            <col class="c-stat"><col class="c-stat"><col class="c-stat"> </colgroup>
+        <thead>
+            <tr>
+                <th class="th-habit" rowspan="2">HABITS</th>
+                <th class="th-habit" rowspan="2">GOAL</th>
+                <th class="th-w1" colspan="7">WEEK 1</th>
+                <th class="th-w2" colspan="7">WEEK 2</th>
+                <th class="th-w3" colspan="7">WEEK 3</th>
+                <th class="th-w4" colspan="7">WEEK 4</th>
+                <th class="th-w5" colspan="3">W5</th>
+                <th class="th-habit" rowspan="2">%</th>
+                <th class="th-habit" rowspan="2" style="font-size:0.7rem">STREAK</th>
+                <th class="th-habit" rowspan="2" style="font-size:0.7rem">BEST</th>
+            </tr>
+            <tr>
+                <script>for(let i=1; i<=31; i++) document.write(`<th style="background:#fff;">${i}</th>`);</script>
+            </tr>
+        </thead>
+        <tbody id="habitBody"></tbody>
+    </table>
+</div>
+
+<div class="table-wrap" style="margin-top:20px;">
+    <div style="padding:5px 10px; font-weight:bold; background:#e0e0e0; border-bottom:1px solid #777;">😴 Sleep Cycle</div>
+    <table id="sleepTable">
+        <colgroup>
+            <col class="c-name">
+            <script>for(let i=0; i<31; i++) document.write('<col class="c-day">');</script>
+            <col class="c-stat" span="3"> </colgroup>
+        <tbody id="sleepBody"></tbody>
+    </table>
+</div>
+
+<div class="log-section" id="logGrid" style="margin-top:20px;"></div>
+
+<script>
+    // --- CONFIG ---
+    const defaultHabits = [
+        { name: "⏰ Wake up at 06:00", goal: 30 },
+        { name: "🛏️ Make my bed", goal: 30 },
+        { name: "🏃‍♂️ EXERCISE", goal: 20 },
+        { name: "🚿 Colder Shower", goal: 30 },
+        { name: "☀️ SUNLIGHT", goal: 30 },
+        { name: "🍳 BREAKFAST", goal: 30 },
+        { name: "🎓 CLG (College)", goal: 22 },
+        { name: "🔋 POWERNAP 1Hr ONLY", goal: 20 },
+        { name: "💪 GYM", goal: 20 },
+        { name: "💻 DSA lecture", goal: 25 },
+        { name: "🧩 Leetcode que", goal: 25 },
+        { name: "⚙️ Backend", goal: 25 },
+        { name: "📱 Screen time 2-2.5hr", goal: 30 },
+        { name: "🗣️ ENGLISH PRACTICE", goal: 30 },
+        { name: "🚫 NO M.B", goal: 30 },
+        { name: "🧠 VERY WELL MINDSTATE", goal: 30 },
+        { name: "✨ GOD DAY", goal: 30 },
+        { name: "💼 BUSY MAN", goal: 30 }
+    ];
+
+    const sleepRows = [
+        { label: "9+ hrs", val: 9 }, { label: "8 hrs", val: 8 },
+        { label: "7 hrs", val: 7 }, { label: "6 hrs", val: 6 },
+        { label: "5 hrs", val: 5 }, { label: "4- hrs", val: 4 }
+    ];
+
+    let appData = {};
+    const monthSelect = document.getElementById('monthSelect');
+    const today = new Date();
+    monthSelect.value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}`;
+    monthSelect.addEventListener('change', loadData);
+
+    function init() { loadData(); }
+
+    function toggleMenu() {
+        const p = document.getElementById('menuPanel');
+        p.classList.toggle('show');
+    }
+
+    function getKey() { return `tracker_dashed_${monthSelect.value}`; }
+
+    function loadData() {
+        const stored = localStorage.getItem(getKey());
+        appData = stored ? JSON.parse(stored) : getFreshData();
+        if(!appData.habits) appData = getFreshData();
+        renderAll();
+    }
+
+    function getFreshData() {
+        return {
+            habits: defaultHabits.map(h => ({ name: h.name, goal: h.goal, days: new Array(32).fill(0) })),
+            sleep: new Array(32).fill(0),
+            logs: {}
+        };
+    }
+
+    function saveData() {
+        localStorage.setItem(getKey(), JSON.stringify(appData));
+        updateGraph();
+    }
+
+    // --- RENDER ---
+    function renderAll() {
+        renderHabits();
+        renderSleep();
+        renderLogs();
+        updateGraph();
+    }
+
+    function renderHabits() {
+        const tbody = document.getElementById('habitBody');
+        tbody.innerHTML = '';
+
+        appData.habits.forEach((h, rIdx) => {
+            const tr = document.createElement('tr');
+            
+            // Name & Goal
+            tr.innerHTML = `
+                <td style="text-align:left; padding-left:10px;">
+                    <span style="font-weight:500;">${h.name}</span>
+                    <button onclick="editHabit(${rIdx})" style="border:none; background:none; cursor:pointer; float:right;">✏️</button>
+                </td>
+                <td style="color:#555;">${h.goal}</td>
+            `;
+
+            // Days 1-31
+            let streak = 0;
+            let bestStreak = 0;
+            let currentStreak = 0;
+            let completedCount = 0;
+            
+            // Calculate Stats Logic
+            let tempStreak = 0;
+            // 1. Calculate Best Streak & Count
+            for(let d=1; d<=31; d++) {
+                if(h.days[d] === 1) {
+                    tempStreak++;
+                    completedCount++;
+                } else {
+                    bestStreak = Math.max(bestStreak, tempStreak);
+                    tempStreak = 0;
+                }
+            }
+            bestStreak = Math.max(bestStreak, tempStreak);
+
+            // 2. Calculate Current Streak (Backwards from last filled day)
+            // Find last active day
+            let lastActiveDay = 31;
+            while(lastActiveDay > 0 && h.days[lastActiveDay] === 0) {
+                lastActiveDay--;
+            }
+            // Count backwards from there
+            if(lastActiveDay > 0 && h.days[lastActiveDay] === 1) {
+                 for(let k=lastActiveDay; k>0; k--) {
+                     if(h.days[k] === 1) currentStreak++;
+                     else break;
+                 }
+            }
+
+            // Render Cells
+            for(let d=1; d<=31; d++) {
+                const val = h.days[d];
+                const cls = val === 1 ? 'done' : val === 2 ? 'miss' : '';
+                tr.innerHTML += `<td><div class="cell ${cls}" onmousedown="handleHabitClick(event, ${rIdx}, ${d})" oncontextmenu="return false;"></div></td>`;
+            }
+
+            // Render Stats Columns
+            const pct = Math.round((completedCount / 31) * 100);
+            tr.innerHTML += `
+                <td style="font-weight:bold;">${pct}%</td>
+                <td style="color:#0277bd; font-weight:bold;">${currentStreak}</td>
+                <td style="color:#2e7d32; font-weight:bold;">${bestStreak}</td>
+            `;
+            
+            tbody.appendChild(tr);
+        });
+    }
+
+    function renderSleep() {
+        const tbody = document.getElementById('sleepBody');
+        tbody.innerHTML = '';
+        sleepRows.forEach(opt => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td style="text-align:left; padding-left:10px; font-weight:500;">${opt.label}</td>`;
+            for(let d=1; d<=31; d++) {
+                const isSelected = appData.sleep[d] === opt.val;
+                tr.innerHTML += `<td><div class="sleep-cell ${isSelected?'sleep-active':''}" onclick="handleSleepClick(${d}, ${opt.val})"></div></td>`;
+            }
+            // Add empty cells for the stats columns alignment
+            tr.innerHTML += `<td></td><td></td><td></td>`;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function renderLogs() {
+        const grid = document.getElementById('logGrid');
+        grid.innerHTML = '';
+        for(let i=1; i<=31; i++) {
+            const div = document.createElement('div');
+            div.className = 'log-item';
+            let miss = false;
+            appData.habits.forEach(h => { if(h.days[i]===2) miss=true; });
+            div.innerHTML = `
+                <div style="font-size:0.7rem; margin-bottom:2px; ${miss?'color:red':''}">Day ${i}</div>
+                <textarea class="log-txt" onchange="saveLog(${i}, this.value)">${appData.logs[i]||''}</textarea>
+            `;
+            grid.appendChild(div);
+        }
+    }
+
+    // --- ACTIONS ---
+    function handleHabitClick(e, r, d) {
+        const cur = appData.habits[r].days[d];
+        let next = 0;
+        if(e.button===0) next = cur===1?0:1;
+        else if(e.button===2) {
+            if(cur!==2) {
+                next=2;
+                setTimeout(()=>{
+                    const rsn = prompt("Reason?");
+                    if(rsn) {
+                        const old = appData.logs[d]||"";
+                        appData.logs[d] = old + (old?"\n":"") + `• ${appData.habits[r].name}: ${rsn}`;
+                        renderLogs();
+                    }
+                },50);
+            }
+        }
+        appData.habits[r].days[d] = next;
+        saveData();
+        renderHabits(); // Updates stats instantly
+        renderLogs();
+    }
+
+    function handleSleepClick(d, val) {
+        appData.sleep[d] = (appData.sleep[d] === val) ? 0 : val;
+        saveData();
+        renderSleep();
+    }
+
+    function addNewHabit() {
+        const n = prompt("Name?");
+        if(n) { appData.habits.push({name:n, goal:30, days:new Array(32).fill(0)}); saveData(); renderHabits(); }
+    }
+    function editHabit(i) {
+        const n = prompt("Rename:", appData.habits[i].name);
+        if(n) { appData.habits[i].name=n; saveData(); renderHabits(); }
+    }
+    function saveLog(d, t) { appData.logs[d]=t; saveData(); }
+    function resetData() { if(confirm("Reset month?")) { localStorage.removeItem(getKey()); loadData(); } }
+
+    function updateGraph() {
+        const box = document.getElementById('barContainer');
+        const lH = document.getElementById('lineHabit');
+        const lS = document.getElementById('lineSleep');
+        box.innerHTML = '';
+        
+        const total = appData.habits.length;
+        const ptsH = [];
+        const ptsS = [];
+        
+        for(let d=1; d<=31; d++) {
+            let done=0;
+            appData.habits.forEach(h=>{if(h.days[d]===1)done++});
+            const pct = Math.round((done/total)*100);
+            ptsH.push(pct);
+            
+            const sVal = appData.sleep[d]||0;
+            ptsS.push(Math.min((sVal/12)*100, 100));
+            
+            const col = document.createElement('div');
+            col.className = 'bar-col';
+            const bar = document.createElement('div');
+            bar.className = 'bar';
+            bar.style.height = `${pct}%`;
+            bar.setAttribute('data-tooltip', `Day ${d}: ${pct}% (Sleep: ${sVal}h)`);
+            if(pct>=80) bar.style.backgroundColor='#66bb6a';
+            else if(pct>=50) bar.style.backgroundColor='#4dd0e1';
+            else if(pct>0) bar.style.backgroundColor='#ef5350';
+            col.appendChild(bar);
+            box.appendChild(col);
+        }
+        
+        const step = 1000/31;
+        let sH="", sS="";
+        ptsH.forEach((v,i) => sH+=`${(i*step)+(step/2)},${100-v} `);
+        ptsS.forEach((v,i) => { if(v>0) sS+=`${(i*step)+(step/2)},${100-v} `; });
+        lH.setAttribute('points', sH);
+        lS.setAttribute('points', sS);
+    }
+
+    init();
+</script>
+</body>
+</html>
