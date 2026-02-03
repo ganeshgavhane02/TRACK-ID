@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Consistency Tracker Pro (Analytics V6)</title>
+    <style>
+        :root {
+            --bg-body: #f4f6f9;
+            --text-main: #333;
+            --border-color: #777; 
+            
+            /* Status Colors */
+            --bar-color: #4dd0e1;
+            --status-done: #66bb6a;
+            --status-miss: #ef5350;
+            --status-sleep: #5c6bc0;
+            
+            /* Mode Colors */
+            --mode-reg-color: #0277bd;
+            
+            /* AESTHETIC PALETTE (Terracotta Journal) */
+            --aes-sidebar-bg: #4a3b32;  /* Dark Coffee */
+            --aes-sidebar-text: #faebd7; /* Antique White */
+            
+            --aes-hol-bg: #fff8e1;      /* Cream Paper */
+            --aes-hol-border: #8d6e63;  /* Brown */
+            --aes-hol-btn: #d84315;     /* Burnt Orange */
+            --aes-hol-text: #3e2723;    /* Espresso */
+            
+            --aes-fail: #c62828;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-body);
+            margin: 0;
+            padding: 20px;
+            color: var(--text-main);
+            user-select: none;
+            overflow-x: hidden;
+        }
+
+        /* --- HEADER --- */
+        .header-bar {
+            max-width: 1600px; margin: 0 auto 15px auto;
+            display: flex; justify-content: space-between; align-items: center;
+            background: #fff; padding: 10px 20px;
+            border-bottom: 2px solid #ccc;
+            border-radius: 6px;
+        }
+        
+        .live-clock {
+            font-family: 'Times New Roman', Times, serif;
+            font-size: 1.2rem; color: #d84315; margin-top: 5px;
+            font-weight: bold; font-style: italic;
+        }
+
+        .menu-btn { font-size: 1.8rem; cursor: pointer; background: none; border: none; padding: 5px; }
+        .menu-btn:hover { transform: scale(1.1); color: var(--aes-sidebar-bg); }
+
+        /* --- SIDEBAR MENU --- */
+        .side-nav {
+            height: 100%; width: 320px; position: fixed; z-index: 1000;
+            top: 0; right: -350px; background-color: var(--aes-sidebar-bg); 
+            color: var(--aes-sidebar-text); border-left: 5px solid #2d241e;
+            overflow-x: hidden; transition: 0.4s; padding-top: 80px;
+            box-shadow: -5px 0 25px rgba(0,0,0,0.4);
+            font-family: 'Bookman Old Style', 'Georgia', serif;
+        }
+        .side-nav.open { right: 0; }
+        .side-nav-content { padding: 30px; display: flex; flex-direction: column; gap: 30px; }
+        .nav-section { border-bottom: 1px solid rgba(255,255,255,0.2); padding-bottom: 25px; }
+        .nav-label { font-size: 0.8rem; color: #d7ccc8; text-transform: uppercase; font-weight: bold; font-family: 'Arial', sans-serif; }
+        .nav-input { width: 100%; padding: 12px; background: rgba(0,0,0,0.2); border: 1px solid #8d6e63; color: #fff; border-radius: 4px; }
+        .nav-btn { width: 100%; padding: 15px; margin-bottom: 12px; cursor: pointer; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2); color: #faebd7; border-radius: 4px; text-align: left; font-size: 1.1rem; }
+        .nav-instructions { font-size: 0.95rem; line-height: 1.6; color: #d7ccc8; background: rgba(0,0,0,0.2); padding: 15px; border-radius: 4px; font-style: italic; }
+        .overlay { display: none; position: fixed; width: 100%; height: 100%; top: 0; left: 0; background: rgba(0,0,0,0.5); z-index: 999; }
+        .overlay.show { display: block; }
+
+        /* --- MAIN CONSISTENCY GRAPH --- */
+        .dashboard-box {
+            max-width: 1600px; margin: 0 auto 20px auto;
+            background: #fff; border: 2px solid var(--border-color); border-radius: 6px; padding: 15px;
+        }
+        .chart-area { height: 250px; width: 100%; display: flex; align-items: flex-end; position: relative; padding-top: 30px; border-bottom: 1px solid #ccc; }
+        .bar-col { flex: 1; margin: 0 1px; height: 100%; display: flex; align-items: flex-end; position: relative; }
+        .bar { width: 100%; opacity: 0.8; min-height: 2px; border-top: 2px solid #00acc1; transition: height 0.3s; }
+        .bar:hover::after { content: attr(data-tooltip); position: absolute; top: -50px; left: 50%; transform: translateX(-50%); background: #333; color: #fff; padding: 4px 8px; font-size: 11px; border-radius: 4px; white-space: pre; z-index: 100; }
+        .svg-overlay { position: absolute; top: 30px; left: 0; width: 100%; height: calc(100% - 30px); pointer-events: none; }
+        polyline { fill: none; stroke-width: 3; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+        #lineCombo { stroke: var(--mode-reg-color); } 
+
+        /* --- DAY STRIP --- */
+        .day-strip { max-width: 1600px; margin: 0 auto 10px auto; display: flex; border: 1px solid #ccc; background: #fff; overflow-x: auto; }
+        .ds-cell { flex: 1; min-width: 25px; text-align: center; padding: 8px 0; font-size: 0.85rem; cursor: pointer; border-right: 1px solid #eee; transition: 0.2s; }
+        .ds-cell:hover { background: #eee; }
+        .ds-reg { border-bottom: 4px solid var(--mode-reg-color); color: var(--mode-reg-color); }
+        .ds-hol { border-bottom: 4px solid var(--aes-hol-btn); background: var(--aes-hol-bg); color: var(--aes-hol-text); font-weight: bold; }
+        .ds-cell.selected-day { background: var(--aes-sidebar-bg) !important; color: #fff !important; border-bottom-color: var(--aes-sidebar-bg) !important; }
+
+        /* --- VIEW TABS --- */
+        .view-tabs { display: flex; gap: 5px; margin-bottom: 5px; max-width: 1600px; margin: 0 auto 5px auto; }
+        .tab { padding: 8px 20px; border: 1px solid #999; border-bottom: none; border-radius: 6px 6px 0 0; cursor: pointer; background: #f0f0f0; opacity: 0.6; font-weight: bold; }
+        .tab.active { opacity: 1; background: #fff; border-bottom: 2px solid #fff; margin-bottom: -2px; z-index: 10; }
+        .tab-reg.active { color: var(--mode-reg-color); border-top: 3px solid var(--mode-reg-color); }
+        .tab-hol.active { color: var(--aes-hol-btn); border-top: 3px solid var(--aes-hol-btn); background: var(--aes-hol-bg); } 
+
+        /* --- TABLES --- */
+        .table-wrap { max-width: 1600px; margin: 0 auto 20px auto; overflow-x: auto; background: #fff; border: 2px solid var(--border-color); border-radius: 6px; }
+        table { width: 100%; border-collapse: collapse; min-width: 1300px; table-layout: fixed; }
+        col.c-name { width: 220px; } col.c-goal { width: 45px; } col.c-day { width: 30px; } col.c-stat { width: 45px; } 
+        th, td { border: 1px solid var(--border-color); text-align: center; padding: 4px; vertical-align: middle; font-size: 0.85rem; }
+        th:first-child, td:first-child { position: sticky; left: 0; z-index: 20; background: #fff; border-right: 2px solid #555; text-align: left; padding-left: 10px; font-weight: 600; }
+        .th-w1 { background: #ffe0b2; } .th-w2 { background: #f8bbd0; } .th-w3 { background: #b3e5fc; } 
+        .th-w4 { background: #fff9c4; } .th-w5 { background: #dcedc8; }
+        .cell { height: 20px; width: 20px; margin: 0 auto; border: 1px solid #ccc; border-radius: 3px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 12px; color: white; }
+        .done { background: var(--status-done); border-color: #2e7d32; } .done::after { content: '✔'; }
+        .miss { background: var(--status-miss); border-color: #c62828; } .miss::after { content: '✕'; }
+        .cell-blocked { background: repeating-linear-gradient(45deg, #eee, #eee 5px, #f9f9f9 5px, #f9f9f9 10px); opacity: 0.5; cursor: not-allowed; border: none; }
+
+        /* --- HOLIDAY PLANNER --- */
+        .holiday-wrapper { max-width: 1600px; margin: 0 auto 20px auto; display: none; background-color: var(--aes-hol-bg); border: 2px solid var(--aes-hol-border); padding: 20px; border-radius: 4px; box-shadow: 5px 5px 0px rgba(141, 110, 99, 0.3); color: var(--aes-hol-text); }
+        .holiday-title { margin-top: 0; color: var(--aes-hol-btn); font-family: 'Impact', 'Arial Black', sans-serif; font-weight: normal; font-size: 2rem; border-bottom: 3px double var(--aes-hol-border); padding-bottom: 10px; text-transform: uppercase; }
+        .holiday-table { width: 100%; border-collapse: collapse; min-width: 600px; font-family: 'Courier New', Courier, monospace; }
+        .holiday-table th { background: var(--aes-hol-border); color: #fff; text-transform: uppercase; padding: 12px; border: 1px solid var(--aes-hol-border); }
+        .holiday-table td { background: #fff; padding: 12px; border: 1px solid #d7ccc8; color: #3e2723; }
+        .ht-time { width: 120px; font-weight: bold; color: var(--aes-hol-btn); }
+        .ht-task { text-align: left; font-size: 1rem; }
+        .ht-check { width: 50px; text-align: center; }
+        .ht-fail { width: 50px; cursor: pointer; color: var(--aes-fail); font-weight: bold; text-align: center; font-size: 1.1rem; }
+        .ht-del { width: 50px; cursor: pointer; color: #555; font-weight: bold; text-align: center; }
+        .task-done-row td { background: #efebe9; color: #8d6e63; text-decoration: line-through; }
+        .task-failed-row td { background: #ffebee; color: #b71c1c; }
+        .fail-reason { display: block; font-size: 0.8rem; font-style: italic; color: #d32f2f; margin-top: 4px; font-family: 'Segoe UI', sans-serif; }
+        .new-task-bar { display: flex; gap: 10px; margin-top: 20px; padding-top: 15px; border-top: 2px dashed var(--aes-hol-border); }
+        .nt-input { padding: 10px; border: 1px solid var(--aes-hol-border); background: #fff; font-family: 'Courier New', Courier, monospace; color: #3e2723; }
+        .nt-btn { padding: 10px 25px; background: var(--aes-hol-btn); color: #fff; border: none; cursor: pointer; font-weight: bold; text-transform: uppercase; box-shadow: 2px 2px 0px rgba(0,0,0,0.2); }
+
+        /* --- SLEEP GRAPH (Vertical Bars) --- */
+        .sleep-graph-box {
+            max-width: 1600px; margin: 0 auto 20px auto;
+            background: #fff; border: 2px solid #5c6bc0; border-radius: 6px; padding: 15px;
+        }
+        .sleep-bars { display: flex; align-items: flex-end; height: 150px; border-bottom: 2px solid #ccc; justify-content: space-between; padding-top: 20px; }
+        .sleep-bar-wrapper { flex: 1; margin: 0 2px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+        .sleep-bar { width: 100%; background: #7e57c2; border-top: 2px solid #4527a0; transition: height 0.3s; opacity: 0.7; }
+        .sleep-bar:hover { opacity: 1; }
+        .sleep-bar:hover::after { content: attr(data-hours); position: absolute; top: -25px; left: 50%; transform: translateX(-50%); background: #333; color: white; padding: 2px 6px; font-size: 10px; border-radius: 4px; white-space: nowrap; }
+        .sleep-axis-label { font-size: 0.6rem; color: #666; margin-top: 2px; }
+
+        /* --- HABIT DETAILS / IMPROVEMENT DASHBOARD --- */
+        .details-container { max-width: 1600px; margin: 0 auto 20px auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px; }
+        .habit-card { 
+            background: #fff; border: 1px solid #ccc; padding: 15px; border-radius: 6px; 
+            box-shadow: 3px 3px 0 rgba(0,0,0,0.05); font-family: 'Georgia', serif; 
+        }
+        .habit-card h4 { margin: 0 0 10px 0; color: #4a3b32; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+        .stat-row { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 0.9rem; color: #555; }
+        .imp-score { font-weight: bold; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #ccc; text-align: center; font-size: 0.95rem; }
+        .imp-positive { color: #2e7d32; } .imp-negative { color: #c62828; } .imp-neutral { color: #777; }
+
+        /* --- REASON LEDGER --- */
+        .reason-dash-container { max-width: 1600px; margin: 30px auto 10px auto; border: 2px solid #bf360c; background: #fffdf0; padding: 15px; border-radius: 8px; box-shadow: 3px 3px 0px rgba(191, 54, 12, 0.2); }
+        .reason-dash-title { font-family: 'Georgia', serif; color: #bf360c; font-size: 1.5rem; letter-spacing: 2px; margin-bottom: 10px; text-transform: uppercase; border-bottom: 2px solid #bf360c; padding-bottom: 5px; font-weight: bold; }
+        .log-section { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px; }
+        .log-item { border: 1px solid #bcaaa4; background: #fff; padding: 10px; box-shadow: 2px 2px 5px rgba(0,0,0,0.05); font-family: 'Courier New', Courier, monospace; }
+        .log-date { font-weight: bold; color: #5d4037; font-size: 0.95rem; margin-bottom: 8px; border-bottom: 1px solid #eee; font-family: 'Times New Roman', Times, serif; }
+        .log-txt { width: 95%; height: 70px; resize: none; border: none; background: transparent; font-size: 0.85rem; outline: none; line-height: 1.4; color: #3e2723; font-family: 'Courier New', Courier, monospace; }
+
+        /* Shared */
+        .sleep-cell { height: 18px; width: 100%; cursor: pointer; }
+        .sleep-active { background: var(--status-sleep); }
+        .weekday-label { font-size: 0.7rem; display: block; color: #666; font-weight: normal; margin-top: 2px; }
+
+        /* Secret Feature */
+        .secret-trigger { position: fixed; bottom: 10px; right: 10px; font-size: 1.5rem; color: #d84315; opacity: 0.05; cursor: pointer; z-index: 2000; }
+        .secret-trigger:hover { opacity: 1; transform: scale(1.2); }
+        .secret-modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 80%; max-width: 600px; height: 75vh; background: #fff0f5; border: 4px double #8d6e63; box-shadow: 0 10px 40px rgba(0,0,0,0.4); border-radius: 4px; z-index: 3000; padding: 25px; flex-direction: column; font-family: 'Georgia', serif; }
+        .secret-modal.show { display: flex; }
+        .secret-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #8d6e63; padding-bottom: 10px; margin-bottom: 15px; }
+        .secret-body { flex: 1; display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+        .journal-container { flex: 1; overflow-y: auto; background: repeating-linear-gradient(#fff0f5, #fff0f5 30px, #e6e6fa 31px); border: 1px solid #ccc; padding: 10px; }
+        .journal-entry { margin-bottom: 15px; border-bottom: 1px dashed #8d6e63; padding-bottom: 10px; }
+        .entry-time { font-family: 'Courier New', monospace; font-size: 0.8rem; color: #d84315; font-weight: bold; }
+        .new-entry-area { display: flex; gap: 10px; margin-top: 10px; }
+        .entry-input { flex: 1; padding: 10px; border: 1px solid #8d6e63; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+<div class="header-bar">
+    <div>
+        <h2 style="margin:0;">Planner Tracker Pro</h2>
+        <div id="liveClock" class="live-clock">Loading Date...</div>
+    </div>
+    <button class="menu-btn" onclick="toggleSideMenu()">☰</button>
+</div>
+
+<div id="sideOverlay" class="overlay" onclick="toggleSideMenu()"></div>
+<div id="sideMenu" class="side-nav">
+    <div class="side-nav-content">
+        <div class="nav-section">
+            <span class="nav-label">Time Travel</span>
+            <input type="month" id="monthSelect" class="nav-input">
+        </div>
+        <div class="nav-section">
+            <span class="nav-label">Actions</span>
+            <button class="nav-btn btn-add" onclick="addNewHabit()">+ Add Regular Habit</button>
+            <button class="nav-btn btn-reset" onclick="resetData()">⚠ Reset Data</button>
+        </div>
+        <div class="nav-section">
+            <span class="nav-label">Guide</span>
+            <div class="nav-instructions">
+                1. <b>Left Click</b> Grid: Done ✅<br>
+                2. <b>Right Click</b> Grid: Fail 🚫 & Add Reason.<br>
+                3. Click Day # to toggle Regular/Holiday.<br>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="dashboard-box">
+    <h3 style="margin:0 0 15px 0; font-family:'Georgia',serif; color:#4a3b32;">📊 Overall Trends</h3>
+    <div class="chart-area">
+        <div id="barContainer" style="display:flex; width:100%; height:100%; align-items:flex-end;"></div>
+        <svg class="svg-overlay" viewBox="0 0 1000 100" preserveAspectRatio="none">
+            <polyline id="lineCombo" points="" />
+        </svg>
+    </div>
+</div>
+
+<div class="sleep-graph-box">
+    <h3 style="margin:0; font-family:'Georgia',serif; color:#5c6bc0;">💤 Sleep Analytics (Hours)</h3>
+    <div id="sleepGraphContainer" class="sleep-bars"></div>
+</div>
+
+<div class="day-strip" id="dayStrip"></div>
+
+<div class="view-tabs">
+    <div class="tab tab-reg active" id="tabRegular" onclick="switchView('regular')">🏢 Regular Habits</div>
+    <div class="tab tab-hol" id="tabHoliday" onclick="switchView('holiday')">🏖️ Holiday Planner</div>
+</div>
+
+<div class="table-wrap" id="regularView">
+    <table id="habitTable">
+        <colgroup><col class="c-name"><col class="c-goal"><script>for(let i=0; i<31; i++) document.write('<col class="c-day">');</script><col class="c-stat"><col class="c-stat"><col class="c-stat"></colgroup>
+        <thead id="habitHead"></thead>
+        <tbody id="habitBody"></tbody>
+    </table>
+</div>
+
+<div class="holiday-wrapper" id="holidayView">
+    <h3 class="holiday-title">🌿 Holiday Itinerary: <span id="holDateTitle">Select a Day</span></h3>
+    <div id="holTableContainer"></div>
+    <div class="new-task-bar">
+        <input type="time" id="ntTime" class="nt-input">
+        <input type="text" id="ntTask" class="nt-input" style="flex:1;" placeholder="Type plan here...">
+        <button class="nt-btn" onclick="addHolidayTask()">Add</button>
+    </div>
+</div>
+
+<div class="table-wrap" style="margin-top:20px;">
+    <table id="sleepTable">
+        <colgroup><col class="c-name"><script>for(let i=0; i<31; i++) document.write('<col class="c-day">');</script><col class="c-stat" span="3"></colgroup>
+        <thead id="sleepHead"></thead>
+        <tbody id="sleepBody"></tbody>
+    </table>
+</div>
+
+<div style="max-width:1600px; margin:20px auto 10px auto; font-family:'Georgia',serif; font-size:1.2rem; color:#4a3b32; font-weight:bold;">🔎 Habit Details & Improvement</div>
+<div id="habitDetailsGrid" class="details-container"></div>
+
+<div class="reason-dash-container">
+    <div class="reason-dash-title">📉 Reason Ledger (Missed Tasks)</div>
+    <div class="log-section" id="logGrid"></div>
+</div>
+
+<div class="secret-trigger" onclick="unlockSecret()">♥</div>
+<div id="secretOverlay" class="secret-modal">
+    <div class="secret-header"><h2 style="font-size:1.5rem; margin:0; color:#4a3b32;" id="secretTitleDate">Secret Journal</h2><span style="cursor:pointer; font-size:1.5rem;" onclick="closeSecret()">×</span></div>
+    <div class="secret-body">
+        <div id="journalContainer" class="journal-container"></div>
+        <div class="new-entry-area">
+            <textarea id="secretInput" class="entry-input" placeholder="Write something..."></textarea>
+            <button style="background:#d84315; color:white; border:none; padding:10px 20px; cursor:pointer;" onclick="addSecretEntry()">Save</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const SECRET_PASS = "143"; 
+    const defaultHabitsRegular = [{name: "Wake up at 06:00", goal: 30}, {name: "Make my bed", goal: 30}, {name: "EXERCISE", goal: 20}, {name: "Colder Shower", goal: 30}, {name: "☀️ SUNLIGHT", goal: 30}, {name: "BREAKFAST", goal: 30}, {name: "CLG (College)", goal: 22}, {name: "POWERNAP 1Hr ONLY", goal: 20}, {name: "GYM", goal: 20}, {name: "DSA lecture", goal: 25}, {name: "Leetcode que", goal: 25}, {name: "Backend", goal: 25}, {name: "Screen time 2-2.5hr", goal: 30}, {name: "ENGLISH PRACTICE", goal: 30}, {name: "NO M.B", goal: 30}, {name: "VERY WELL MINDSTATE", goal: 30}, {name: "GOD DAY", goal: 30}, {name: "BUSY MAN", goal: 30}];
+    const sleepRows = [{label:"9+ hrs",val:9}, {label:"8 hrs",val:8}, {label:"7 hrs",val:7}, {label:"6 hrs",val:6}, {label:"5 hrs",val:5}, {label:"4- hrs",val:4}];
+
+    let appData = {}; let viewMode = 'regular'; let selectedHolidayDay = 1; let selectedSecretDay = 1;
+    const monthSelect = document.getElementById('monthSelect');
+    const todayDate = new Date();
+    monthSelect.value = `${todayDate.getFullYear()}-${String(todayDate.getMonth()+1).padStart(2,'0')}`;
+    monthSelect.addEventListener('change', loadData);
+
+    setInterval(() => {
+        const now = new Date();
+        document.getElementById('liveClock').innerText = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }, 1000);
+
+    function init() { loadData(); }
+    function toggleSideMenu() { document.getElementById('sideMenu').classList.toggle('open'); document.getElementById('sideOverlay').classList.toggle('show'); }
+    function getKey() { return `tracker_pro_v27_${monthSelect.value}`; }
+
+    function loadData() {
+        const stored = localStorage.getItem(getKey());
+        appData = stored ? JSON.parse(stored) : getFreshData();
+        if(!appData.holidayItinerary) appData.holidayItinerary = {}; 
+        if(!appData.secretJournal) appData.secretJournal = {}; 
+        renderAll();
+    }
+
+    function getFreshData() {
+        return {
+            habitsRegular: defaultHabitsRegular.map(h => ({ name: h.name, goal: h.goal, days: new Array(32).fill(0) })),
+            dayModes: new Array(32).fill('regular'),
+            holidayItinerary: {}, secretJournal: {}, sleep: new Array(32).fill(0), logs: {}
+        };
+    }
+    function saveData() { localStorage.setItem(getKey(), JSON.stringify(appData)); updateGraph(); renderSleepGraph(); renderHabitDetails(); }
+
+    function getWeekday(day) {
+        const parts = monthSelect.value.split('-'); 
+        const date = new Date(parseInt(parts[0]), parseInt(parts[1])-1, day);
+        if (date.getMonth() !== parseInt(parts[1])-1) return ""; 
+        const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        return days[date.getDay()];
+    }
+
+    function renderAll() {
+        renderStrip(); renderHeaders(); renderRegularTable(); renderHolidayTable(); renderSleep(); renderSleepGraph(); renderHabitDetails(); renderLogs(); updateGraph();
+    }
+
+    // --- NEW: SLEEP GRAPH ---
+    function renderSleepGraph() {
+        const box = document.getElementById('sleepGraphContainer'); box.innerHTML = '';
+        for(let d=1; d<=31; d++) {
+            const wd = getWeekday(d);
+            if(!wd) continue; 
+            const val = appData.sleep[d] || 0;
+            const wrap = document.createElement('div'); wrap.className = 'sleep-bar-wrapper';
+            const bar = document.createElement('div'); bar.className = 'sleep-bar';
+            
+            const h = (val > 10 ? 10 : val) * 10; // 100px max
+            bar.style.height = `${h}%`;
+            bar.setAttribute('data-hours', `${val}h`);
+            if(val>=7) bar.style.backgroundColor = '#66bb6a'; // Green if good sleep
+            else if(val>0) bar.style.backgroundColor = '#5c6bc0'; // Blue
+            
+            wrap.innerHTML = `<div class="sleep-axis-label">${d}</div>`;
+            wrap.appendChild(bar);
+            box.appendChild(wrap);
+        }
+    }
+
+    // --- NEW: HABIT DETAILS ---
+    function renderHabitDetails() {
+        const grid = document.getElementById('habitDetailsGrid'); grid.innerHTML = '';
+        const today = new Date().getDate();
+        
+        appData.habitsRegular.forEach(h => {
+            // Calc First 7 Days
+            let first7 = 0; let first7Total = 0;
+            for(let i=1; i<=7; i++) { if(appData.dayModes[i]==='regular'){ first7Total++; if(h.days[i]===1) first7++; } }
+            const first7Pct = first7Total ? (first7/first7Total)*100 : 0;
+
+            // Calc Last 7 Days (up to today, strictly)
+            let last7 = 0; let last7Total = 0;
+            for(let i=Math.max(1, today-6); i<=today; i++) { if(appData.dayModes[i]==='regular'){ last7Total++; if(h.days[i]===1) last7++; } }
+            const last7Pct = last7Total ? (last7/last7Total)*100 : 0;
+
+            const diff = Math.round(last7Pct - first7Pct);
+            let impText = `<span class="imp-neutral">No Change</span>`;
+            if(diff > 0) impText = `<span class="imp-positive">Improved by +${diff}% 📈</span>`;
+            if(diff < 0) impText = `<span class="imp-negative">Dropped by ${diff}% 📉</span>`;
+
+            // Overall
+            let totalDone = 0; let totalReg = 0;
+            for(let d=1; d<=31; d++) { if(appData.dayModes[d]==='regular'){ totalReg++; if(h.days[d]===1) totalDone++; }}
+            const overallPct = totalReg ? Math.round((totalDone/totalReg)*100) : 0;
+
+            const card = document.createElement('div'); card.className = 'habit-card';
+            card.innerHTML = `
+                <h4>${h.name}</h4>
+                <div class="stat-row"><span>Overall:</span> <b>${overallPct}%</b></div>
+                <div class="stat-row"><span>First 7 Days:</span> <span>${Math.round(first7Pct)}%</span></div>
+                <div class="stat-row"><span>Last 7 Days:</span> <span>${Math.round(last7Pct)}%</span></div>
+                <div class="imp-score">${impText}</div>
+            `;
+            grid.appendChild(card);
+        });
+    }
+
+    function renderStrip() {
+        const strip = document.getElementById('dayStrip'); strip.innerHTML = '';
+        for(let i=1; i<=31; i++) {
+            const wd = getWeekday(i);
+            const mode = appData.dayModes[i];
+            const div = document.createElement('div');
+            let classes = `ds-cell ${mode==='holiday'?'ds-hol':'ds-reg'}`;
+            if(i === selectedHolidayDay) classes += ' selected-day';
+            div.className = classes;
+            // Hide invalid dates visual
+            if(!wd) { div.style.opacity = '0.3'; div.style.pointerEvents = 'none'; div.innerHTML = `${i}`; }
+            else { div.innerHTML = `${i}<br><span style='font-size:0.6rem'>${wd}</span>`; div.onclick = () => handleDayClick(i); }
+            strip.appendChild(div);
+        }
+    }
+
+    function renderHeaders() {
+        const hHead = document.getElementById('habitHead'); const sHead = document.getElementById('sleepHead');
+        let headerHTML = `<tr><th style="background:#fff;" rowspan="2">NAME</th><th style="background:#fff;" rowspan="2">GOAL</th><th class="th-w1" colspan="7">WEEK 1</th><th class="th-w2" colspan="7">WEEK 2</th><th class="th-w3" colspan="7">WEEK 3</th><th class="th-w4" colspan="7">WEEK 4</th><th class="th-w5" colspan="3">W5</th><th style="background:#fff;" rowspan="2">%</th><th style="background:#fff;" rowspan="2" style="font-size:0.7rem">STREAK</th><th style="background:#fff;" rowspan="2" style="font-size:0.7rem">BEST</th></tr><tr>`;
+        let sleepHeaderHTML = `<tr><th style="background:#fff; font-family:Arial,sans-serif; color:#0277bd; font-size:0.9rem; vertical-align:middle; text-align:center;"><span style="font-size:1.5rem;">🕒</span><br>Sleep Cycle</th>`;
+
+        for(let i=1; i<=31; i++) {
+            const wd = getWeekday(i);
+            const content = wd ? `${i}<span class="weekday-label">${wd}</span>` : `<span style="color:#eee;">${i}</span>`;
+            const cell = `<th style="background:#fff; font-size:0.8rem;">${content}</th>`;
+            headerHTML += cell; sleepHeaderHTML += cell;
+        }
+        headerHTML += `</tr>`; sleepHeaderHTML += `<td></td><td></td><td></td></tr>`; 
+        hHead.innerHTML = headerHTML; sHead.innerHTML = sleepHeaderHTML;
+    }
+
+    function switchView(mode) {
+        viewMode = mode;
+        document.getElementById('tabRegular').className = `tab tab-reg ${mode==='regular'?'active':''}`;
+        document.getElementById('tabHoliday').className = `tab tab-hol ${mode==='holiday'?'active':''}`;
+        document.getElementById('regularView').style.display = (mode==='regular') ? 'block' : 'none';
+        document.getElementById('holidayView').style.display = (mode==='holiday') ? 'block' : 'none';
+        if(mode === 'holiday') renderHolidayTable();
+        renderStrip(); 
+    }
+
+    function handleDayClick(day) {
+        selectedHolidayDay = day; 
+        if(viewMode === 'regular') {
+            if(confirm(`Toggle Day ${day} mode?`)) {
+                appData.dayModes[day] = (appData.dayModes[day] === 'regular') ? 'holiday' : 'regular';
+                if(appData.dayModes[day] === 'holiday' && !appData.holidayItinerary[day]) appData.holidayItinerary[day] = [];
+                saveData();
+            }
+        } 
+        renderAll();
+    }
+
+    function renderRegularTable() {
+        const tbody = document.getElementById('habitBody'); tbody.innerHTML = '';
+        appData.habitsRegular.forEach((h, rIdx) => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td style="text-align:left; padding-left:10px;"><span style="font-weight:500;">${h.name}</span><button onclick="editHabit(${rIdx})" style="border:none; background:none; cursor:pointer; float:right;">✏️</button></td><td style="color:#555;">${h.goal}</td>`;
+            let completedCount = 0, currentStreak = 0, bestStreak = 0, tempStreak = 0;
+            for(let d=1; d<=31; d++) {
+                if(appData.dayModes[d] === 'regular' && h.days[d] === 1) { tempStreak++; completedCount++; } 
+                else if(appData.dayModes[d] === 'regular' && h.days[d] !== 1) { bestStreak = Math.max(bestStreak, tempStreak); tempStreak = 0; }
+            }
+            bestStreak = Math.max(bestStreak, tempStreak);
+            let chainEnd = -1;
+            for(let d=31; d>=1; d--) { if(appData.dayModes[d] === 'regular' && h.days[d] === 1) { chainEnd = d; break; } }
+            if(chainEnd !== -1) { for(let d=chainEnd; d>=1; d--) { if(appData.dayModes[d] === 'regular') { if(h.days[d] === 1) currentStreak++; else break; } } }
+            
+            for(let d=1; d<=31; d++) {
+                const dayMode = appData.dayModes[d];
+                if (dayMode === 'holiday') { tr.innerHTML += `<td><div class="cell cell-blocked" title="Day ${d}: Holiday"></div></td>`; } 
+                else {
+                    const val = h.days[d]; const cls = val === 1 ? 'done' : val === 2 ? 'miss' : '';
+                    tr.innerHTML += `<td><div class="cell ${cls}" onmousedown="handleHabitClick(event, ${rIdx}, ${d})" oncontextmenu="return false;"></div></td>`;
+                }
+            }
+            const pct = Math.round((completedCount / 31) * 100); 
+            tr.innerHTML += `<td style="font-weight:bold;">${pct}%</td><td style="color:#0277bd; font-weight:bold;">${currentStreak}</td><td style="color:#2e7d32; font-weight:bold;">${bestStreak}</td>`;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function handleHabitClick(e, r, d) {
+        const cur = appData.habitsRegular[r].days[d]; const habitName = appData.habitsRegular[r].name; let next = 0;
+        if(e.button === 2) {
+            e.preventDefault(); 
+            if(cur !== 2) {
+                const reason = prompt(`Reason for missing '${habitName}'?`);
+                if(reason) {
+                    const logEntry = `[${habitName}] 🚫: ${reason}`;
+                    const currentLog = appData.logs[d] || "";
+                    appData.logs[d] = currentLog ? currentLog + "\n" + logEntry : logEntry;
+                    next = 2; 
+                } else return; 
+            } else next = 0; 
+        } else next = cur===1?0:1; 
+        appData.habitsRegular[r].days[d] = next; saveData(); renderRegularTable(); renderLogs(); updateGraph(); renderHabitDetails();
+    }
+
+    function renderHolidayTable() {
+        const container = document.getElementById('holTableContainer');
+        document.getElementById('holDateTitle').innerText = `Day ${selectedHolidayDay} (${getWeekday(selectedHolidayDay)})`;
+        const tasks = appData.holidayItinerary[selectedHolidayDay] || [];
+        if(tasks.length === 0) { container.innerHTML = `<div style="padding:20px; text-align:center; color:#8d6e63; border:1px dashed #8d6e63; background:rgba(0,0,0,0.02);">No tasks added.</div>`; return; }
+        let html = `<table class="holiday-table"><thead><tr><th class="ht-time">Time</th><th class="ht-task">Task</th><th class="ht-check">Done</th><th class="ht-fail">Fail</th><th class="ht-del">Del</th></tr></thead><tbody>`;
+        tasks.forEach((t, idx) => {
+            let rowClass = "", reasonHtml = "";
+            if(t.status === 'done') rowClass = "task-done-row";
+            else if(t.status === 'failed') { rowClass = "task-failed-row"; reasonHtml = `<span class="fail-reason">Reason: ${t.reason || 'No reason'}</span>`; }
+            html += `<tr class="${rowClass}"><td class="ht-time">${t.time}</td><td class="ht-task">${t.text} ${reasonHtml}</td><td class="ht-check"><input type="checkbox" ${t.status==='done'?'checked':''} onchange="toggleHolidayTask(${idx})"></td><td class="ht-fail" onclick="failHolidayTask(${idx})">🚫</td><td class="ht-del" onclick="deleteHolidayTask(${idx})">×</td></tr>`;
+        });
+        html += `</tbody></table>`; container.innerHTML = html;
+    }
+
+    function addHolidayTask() {
+        const timeVal = document.getElementById('ntTime').value; const textVal = document.getElementById('ntTask').value;
+        if(textVal) {
+            if(!appData.holidayItinerary[selectedHolidayDay]) appData.holidayItinerary[selectedHolidayDay] = [];
+            appData.holidayItinerary[selectedHolidayDay].push({ time: timeVal || "Any", text: textVal, status: 'pending', reason: '' });
+            appData.holidayItinerary[selectedHolidayDay].sort((a,b) => a.time.localeCompare(b.time));
+            saveData(); renderHolidayTable(); document.getElementById('ntTask').value = '';
+        }
+    }
+    function toggleHolidayTask(idx) { const t = appData.holidayItinerary[selectedHolidayDay][idx]; t.status = t.status === 'done' ? 'pending' : 'done'; saveData(); renderHolidayTable(); }
+    function failHolidayTask(idx) { const reason = prompt("Reason?"); if(reason!==null){ const t = appData.holidayItinerary[selectedHolidayDay][idx]; t.status='failed'; t.reason=reason; saveData(); renderHolidayTable(); } }
+    function deleteHolidayTask(idx) { if(confirm("Remove?")) { appData.holidayItinerary[selectedHolidayDay].splice(idx, 1); saveData(); renderHolidayTable(); } }
+
+    function unlockSecret() { const pass = prompt("Enter Key:"); if(pass === SECRET_PASS) openSecretModal(); else if(pass!==null) alert("Denied."); }
+    function openSecretModal() {
+        const now = new Date(); const selMonth = new Date(monthSelect.value);
+        let realDay = 1; if(now.getMonth()===selMonth.getMonth() && now.getFullYear()===selMonth.getFullYear()) realDay = now.getDate();
+        selectedSecretDay = realDay;
+        document.getElementById('secretTitleDate').innerText = `Journal: ${monthSelect.value}-${selectedSecretDay}`;
+        renderSecretEntries(); document.getElementById('secretOverlay').classList.add('show');
+    }
+    function closeSecret() { document.getElementById('secretOverlay').classList.remove('show'); }
+    function renderSecretEntries() {
+        const container = document.getElementById('journalContainer'); container.innerHTML = '';
+        let entries = appData.secretJournal[selectedSecretDay] || [];
+        if(typeof entries === 'string') { entries = [{ time: "Legacy", text: entries }]; appData.secretJournal[selectedSecretDay] = entries; }
+        if(entries.length === 0) container.innerHTML = `<div style="text-align:center; color:#888;">No entries.</div>`;
+        else { entries.forEach(e => { container.innerHTML += `<div class="journal-entry"><div class="entry-time">${e.time}</div><div class="entry-text">${e.text}</div></div>`; }); container.scrollTop = container.scrollHeight; }
+    }
+    function addSecretEntry() {
+        const txt = document.getElementById('secretInput').value; if(!txt.trim()) return;
+        const now = new Date(); const timeStr = now.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+        if(!appData.secretJournal[selectedSecretDay]) appData.secretJournal[selectedSecretDay] = [];
+        appData.secretJournal[selectedSecretDay].push({ time: timeStr, text: txt });
+        saveData(); renderSecretEntries(); document.getElementById('secretInput').value = "";
+    }
+
+    function renderSleep() {
+        const tbody = document.getElementById('sleepBody'); tbody.innerHTML = '';
+        sleepRows.forEach(opt => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `<td style="text-align:left; padding-left:10px; font-weight:500;">${opt.label}</td>`;
+            for(let d=1; d<=31; d++) {
+                const isSelected = appData.sleep[d] === opt.val;
+                tr.innerHTML += `<td><div class="sleep-cell ${isSelected?'sleep-active':''}" onclick="handleSleepClick(${d}, ${opt.val})"></div></td>`;
+            }
+            tr.innerHTML += `<td></td><td></td><td></td>`;
+            tbody.appendChild(tr);
+        });
+    }
+    function handleSleepClick(d, val) { appData.sleep[d] = (appData.sleep[d] === val) ? 0 : val; saveData(); renderSleep(); renderSleepGraph(); }
+    
+    function renderLogs() {
+        const grid = document.getElementById('logGrid'); grid.innerHTML = '';
+        for(let i=1; i<=31; i++) {
+            const wd = getWeekday(i);
+            if(!wd) continue; 
+            const div = document.createElement('div'); div.className = 'log-item';
+            const mode = appData.dayModes[i];
+            div.innerHTML = `<div class="log-date">${i} (${wd}) - ${mode.toUpperCase().substr(0,3)}</div><textarea class="log-txt" onchange="saveLog(${i}, this.value)">${appData.logs[i]||''}</textarea>`;
+            grid.appendChild(div);
+        }
+    }
+    function saveLog(d, t) { appData.logs[d]=t; saveData(); }
+    
+    function updateGraph() {
+        const box = document.getElementById('barContainer'); const lCombo = document.getElementById('lineCombo');
+        box.innerHTML = ''; const pts = [];
+        for(let d=1; d<=31; d++) {
+            if(!getWeekday(d)) continue; // skip invalid days
+            const mode = appData.dayModes[d]; let pct = 0;
+            if (mode === 'regular') {
+                const total = appData.habitsRegular.length; let done = 0;
+                if(total>0) appData.habitsRegular.forEach(h => { if(h.days[d]===1) done++; });
+                pct = total ? Math.round((done/total)*100) : 0;
+            } else {
+                const tasks = appData.holidayItinerary[d] || [];
+                const total = tasks.length; const done = tasks.filter(t=>t.status==='done').length;
+                pct = total ? Math.round((done/total)*100) : 0;
+            }
+            pts.push(pct);
+            const col = document.createElement('div'); col.className = 'bar-col';
+            const bar = document.createElement('div'); bar.className = 'bar'; bar.style.height = `${pct}%`;
+            if(pct>=80) bar.style.backgroundColor='#66bb6a'; else if(pct>=50) bar.style.backgroundColor='#4dd0e1'; else if(pct>0) bar.style.backgroundColor='#ef5350'; else bar.style.backgroundColor='#ddd';
+            bar.setAttribute('data-tooltip', `Day ${d}\nScore: ${pct}%`);
+            col.appendChild(bar); box.appendChild(col);
+        }
+        const step = 1000/pts.length; let sPoints = ""; pts.forEach((v,i) => sPoints += `${(i*step)+(step/2)},${100-v} `); lCombo.setAttribute('points', sPoints);
+    }
+    
+    function addNewHabit() { const n = prompt("Name?"); if(n) { appData.habitsRegular.push({name:n, goal:30, days:new Array(32).fill(0)}); saveData(); renderRegularTable(); }}
+    function editHabit(i) { const n = prompt("Rename:", appData.habitsRegular[i].name); if(n) { appData.habitsRegular[i].name=n; saveData(); renderRegularTable(); }}
+    function resetData() { if(confirm("Reset month?")) { localStorage.removeItem(getKey()); loadData(); }}
+
+    init();
+</script>
+</body>
+</html>
